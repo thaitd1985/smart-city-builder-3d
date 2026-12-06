@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { cellToWorld } from './Grid'
 import { cellRandom } from './cellRandom'
 import type { BuildingRecord } from './CityStorage'
+import { hasRoadAccess } from './roadNetwork'
 import type { RoadLinks } from './roadNetwork'
 
 const HOUSE_WALLS = [0xf2e8d5, 0xe8d3b9, 0xd9e4ec]
@@ -57,7 +58,7 @@ export class BuildingFactory {
 
     switch (record.type) {
       case 'house':
-        this.buildHouse(group, record)
+        this.buildHouse(group, record, hasRoadAccess(links))
         break
       case 'shop':
         this.buildShop(group, record)
@@ -91,7 +92,7 @@ export class BuildingFactory {
     return group
   }
 
-  private buildHouse(group: THREE.Group, record: BuildingRecord) {
+  private buildHouse(group: THREE.Group, record: BuildingRecord, hasRoad: boolean) {
     const { col, row, height } = record
     const wall = this.pick(HOUSE_WALLS, col, row, 1)
     const roof = this.pick(HOUSE_ROOFS, col, row, 3)
@@ -112,6 +113,11 @@ export class BuildingFactory {
     this.part(group, new THREE.BoxGeometry(0.18, 0.32, 0.04), 0x5a3b2a, 0, 0.16, 0.41)
     this.part(group, new THREE.BoxGeometry(0.16, 0.16, 0.04), 0xbfe3f5, -0.22, height * 0.6, 0.41)
     this.part(group, new THREE.BoxGeometry(0.16, 0.16, 0.04), 0xbfe3f5, 0.22, height * 0.6, 0.41)
+
+    // No road next to it: nobody lives here. A red ball floats above the roof.
+    if (!hasRoad) {
+      this.part(group, new THREE.SphereGeometry(0.1, 12, 8), 0xe53935, 0, height + 0.8, 0)
+    }
   }
 
   private buildShop(group: THREE.Group, record: BuildingRecord) {
@@ -160,6 +166,16 @@ export class BuildingFactory {
 
     // asphalt tile
     this.part(group, new THREE.BoxGeometry(1, ROAD_TOP, 1), 0x3a3d42, 0, ROAD_TOP / 2, 0)
+
+    // Raised sidewalk along each edge that does NOT continue into another road
+    const SIDEWALK_COLOR = 0xb9b7ae
+    const SIDEWALK_HEIGHT = 0.05
+    const SIDEWALK_WIDTH = 0.14
+    const edge = 0.5 - SIDEWALK_WIDTH / 2
+    if (!links.n) this.part(group, new THREE.BoxGeometry(1, SIDEWALK_HEIGHT, SIDEWALK_WIDTH), SIDEWALK_COLOR, 0, SIDEWALK_HEIGHT / 2, -edge)
+    if (!links.s) this.part(group, new THREE.BoxGeometry(1, SIDEWALK_HEIGHT, SIDEWALK_WIDTH), SIDEWALK_COLOR, 0, SIDEWALK_HEIGHT / 2, edge)
+    if (!links.w) this.part(group, new THREE.BoxGeometry(SIDEWALK_WIDTH, SIDEWALK_HEIGHT, 1), SIDEWALK_COLOR, -edge, SIDEWALK_HEIGHT / 2, 0)
+    if (!links.e) this.part(group, new THREE.BoxGeometry(SIDEWALK_WIDTH, SIDEWALK_HEIGHT, 1), SIDEWALK_COLOR, edge, SIDEWALK_HEIGHT / 2, 0)
     // center dot, plus a dash toward each side that continues into another road
     this.part(group, new THREE.BoxGeometry(0.08, 0.004, 0.08), LINE_COLOR, 0, LINE_Y, 0)
     if (links.n) this.part(group, new THREE.BoxGeometry(0.06, 0.004, 0.46), LINE_COLOR, 0, LINE_Y, -0.25)

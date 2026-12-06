@@ -23,6 +23,12 @@ export default function StatsPanel({ status }: StatsPanelProps) {
       <Row label="Jobs" value={`${status.employed}/${status.jobs}`} />
       <Row label="Happiness" value={`${status.happiness}%`} />
 
+      {status.disconnectedHouses > 0 && (
+        <div className="stats-warning">
+          {status.disconnectedHouses} {status.disconnectedHouses === 1 ? 'house needs' : 'houses need'} a road
+        </div>
+      )}
+
       <div className="stats-divider" />
 
       {BUILDING_TYPES.map((type) => (

@@ -7,6 +7,9 @@ import { CellHover } from './CellHover'
 import { BuildingPlacer } from './BuildingPlacer'
 import { Economy, TICK_MS } from './Economy'
 import { People, targetPeople } from './People'
+import { Animator } from './Animator'
+import { Cars, targetCars } from './Cars'
+import { TrafficLights } from './TrafficLights'
 import { computeStats } from './cityStats'
 import type { CityStats, CityStatus } from './cityStats'
 import type { ToolId } from './buildingTypes'
@@ -25,6 +28,9 @@ export class Engine {
   private placer: BuildingPlacer
   private economy: Economy
   private people: People
+  private cars: Cars
+  private lights: TrafficLights
+  private animator = new Animator()
   private lastStats: CityStats = computeStats([])
   private onStatusChange: (status: CityStatus) => void
   private tickTimer = 0
@@ -72,6 +78,8 @@ export class Engine {
     // The economy must exist before the placer, which spends its money
     this.economy = new Economy(() => this.emitStatus())
     this.people = new People(this.scene, this.gridData)
+    this.lights = new TrafficLights(this.scene, this.gridData)
+    this.cars = new Cars(this.scene, this.gridData, this.lights)
     this.placer = new BuildingPlacer(
       this.scene,
       this.renderer.domElement,
@@ -80,9 +88,11 @@ export class Engine {
       (stats) => {
         this.lastStats = stats
         this.people.setTarget(targetPeople(stats.population))
+        this.cars.setTarget(targetCars(stats.population))
         this.emitStatus()
       },
       this.economy,
+      this.animator,
     )
     createLights().forEach((light) => this.scene.add(light))
 
@@ -125,7 +135,10 @@ export class Engine {
       const now = performance.now()
       const dt = Math.min((now - last) / 1000, 0.1) // seconds since last frame
       last = now
+      this.animator.update(dt)
       this.people.update(dt)
+      this.lights.update(dt)
+      this.cars.update(dt)
       this.controls.update() // needed for smooth damping
       this.renderer.render(this.scene, this.camera)
     }
@@ -142,6 +155,8 @@ export class Engine {
     cancelAnimationFrame(this.frameId)
     window.clearInterval(this.tickTimer)
     this.resizeObserver.disconnect()
+    this.cars.dispose()
+    this.lights.dispose()
     this.people.dispose()
     this.placer.dispose()
     this.cellHover.dispose()

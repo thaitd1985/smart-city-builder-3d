@@ -89,6 +89,12 @@ body {
   color: #ffe066;
 }
 
+.stats-warning {
+  margin-top: 4px;
+  color: #ff8a80;
+  font-weight: 600;
+}
+
 .stats-divider {
   margin: 6px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.25);
@@ -124,6 +130,27 @@ body {
 
 .toolbar-button.unaffordable {
   opacity: 0.45; /* can't afford it right now */
+}
+
+/* Smooth button animations */
+.toolbar-button {
+  transition:
+    transform 0.15s ease,
+    background 0.2s ease,
+    border-color 0.2s ease,
+    opacity 0.25s ease;
+}
+
+.toolbar-button:active {
+  transform: scale(0.94);
+}
+
+.toolbar-button.active {
+  transform: translateY(-3px);
+}
+
+.toolbar-button.active:active {
+  transform: translateY(-3px) scale(0.94);
 }
 
 .toolbar-button.danger {

@@ -10,6 +10,7 @@ import type { CityStats } from './cityStats'
 import type { Economy } from './Economy'
 import { BuildingFactory, disposeGroup } from './BuildingFactory'
 import { roadLinks } from './roadNetwork'
+import type { Animator } from './Animator'
 
 const CLICK_MAX_MOVE = 5 // pixels: more movement than this counts as a drag
 
@@ -28,6 +29,7 @@ export class BuildingPlacer {
   private selectedTool: ToolId = DEFAULT_BUILDING_TYPE
   private onStatsChange: (stats: CityStats) => void
   private economy: Economy
+  private animator: Animator
 
   // Click detection state
   private activePointers = new Set<number>() // fingers / buttons currently down
@@ -42,6 +44,7 @@ export class BuildingPlacer {
     grid: GridData,
     onStatsChange: (stats: CityStats) => void,
     economy: Economy,
+    animator: Animator,
   ) {
     this.scene = scene
     this.canvas = canvas
@@ -49,6 +52,7 @@ export class BuildingPlacer {
     this.grid = grid
     this.onStatsChange = onStatsChange
     this.economy = economy
+    this.animator = animator
 
     // Let the hover/pick code see our buildings, so a tap on a building
     // resolves to that building's cell
@@ -76,14 +80,18 @@ export class BuildingPlacer {
     const index = this.records.findIndex((r) => r.col === col && r.row === row)
     if (index === -1) return
 
+    // The building is gone from the city right away (records, grid, picking),
+    // but its model shrinks away first and is freed when that finishes.
     const group = this.buildings[index]
-    group.removeFromParent()
-    disposeGroup(group)
+    this.animator.shrinkOut(group, () => {
+      group.removeFromParent()
+      disposeGroup(group)
+    })
 
     this.buildings.splice(index, 1)
     this.records.splice(index, 1)
     this.grid.set(col, row, null)
-    this.refreshRoadNeighbours(col, row) // neighbouring roads lose a link
+    this.refreshNeighbours(col, row) // neighbours may lose a road link
     saveCity(this.records)
     this.notifyStats()
   }
@@ -145,8 +153,8 @@ export class BuildingPlacer {
     if (!this.economy.spend(type.cost)) return // not enough money
 
     const height = type.minHeight + Math.random() * (type.maxHeight - type.minHeight)
-    this.addBuilding({ col: cell.col, row: cell.row, type: type.id, height })
-    this.refreshRoadNeighbours(cell.col, cell.row) // neighbouring roads gain a link
+    this.addBuilding({ col: cell.col, row: cell.row, type: type.id, height }, true)
+    this.refreshNeighbours(cell.col, cell.row) // neighbours may gain a road link
     saveCity(this.records) // save after every change
     this.notifyStats()
   }
@@ -162,17 +170,20 @@ export class BuildingPlacer {
   }
 
   // Turn one record into a 3D model (used for new AND loaded buildings)
-  private addBuilding(record: BuildingRecord) {
+  // `animate` makes it pop up (new buildings); loaded ones just appear.
+  private addBuilding(record: BuildingRecord, animate = false) {
     this.grid.set(record.col, record.row, record.type)
     const group = this.factory.create(record, this.linksAt(record.col, record.row))
     this.scene.add(group)
+    if (animate) this.animator.popIn(group)
     this.buildings.push(group)
     this.records.push(record)
   }
 
-  // When a road appears or disappears, the four roads around it must be
-  // redrawn, because their center lines connect to it.
-  private refreshRoadNeighbours(col: number, row: number) {
+  // When something appears or disappears, its four neighbours may look
+  // different: roads redraw their center lines, and houses show or hide the
+  // "no road" marker. Other buildings do not depend on their neighbours.
+  private refreshNeighbours(col: number, row: number) {
     const sides = [
       [0, -1],
       [1, 0],
@@ -180,15 +191,18 @@ export class BuildingPlacer {
       [-1, 0],
     ]
     for (const [dc, dr] of sides) {
-      if (this.grid.get(col + dc, row + dr) === 'road') this.rebuildRoad(col + dc, row + dr)
+      const kind = this.grid.get(col + dc, row + dr)
+      if (kind === 'road' || kind === 'house') this.rebuildAt(col + dc, row + dr)
     }
   }
 
-  private rebuildRoad(col: number, row: number) {
+  // Build the model of the building at a cell again, with fresh neighbour info
+  private rebuildAt(col: number, row: number) {
     const index = this.records.findIndex((r) => r.col === col && r.row === row)
     if (index === -1) return
 
     const old = this.buildings[index]
+    this.animator.cancel(old) // it may still be popping up
     old.removeFromParent()
     disposeGroup(old)
 
@@ -209,6 +223,7 @@ export class BuildingPlacer {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     this.canvas.removeEventListener('pointerup', this.onPointerUp)
     this.canvas.removeEventListener('pointercancel', this.onPointerCancel)
+    this.animator.finishAll() // frees models that were still shrinking away
     this.removeModels()
     this.factory.dispose()
   }

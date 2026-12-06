@@ -1,5 +1,6 @@
 import type { BuildingRecord } from './CityStorage'
 import type { BuildingTypeId } from './buildingTypes'
+import { hasRoadAccess, roadLinks } from './roadNetwork'
 
 // ---------- Game rules (change these numbers to rebalance the game) ----------
 export const RESIDENTS_PER_HOUSE = 4
@@ -10,7 +11,8 @@ export const TAX_PER_WORKER = 2 // coins per employed resident, per tick
 export interface CityStats {
   total: number
   byType: Record<BuildingTypeId, number>
-  population: number // residents
+  disconnectedHouses: number // houses with no road beside them (nobody lives there)
+  population: number // residents (only houses touching a road have any)
   jobs: number
   employed: number // residents who have a job
   happiness: number // 0 to 100
@@ -26,19 +28,30 @@ export interface CityStatus extends CityStats {
 // No Three.js and no React in here, so it is easy to test.
 export function computeStats(records: readonly BuildingRecord[]): CityStats {
   const byType: Record<BuildingTypeId, number> = { house: 0, shop: 0, park: 0, road: 0 }
+  const roadCells = new Set<string>()
   for (const record of records) {
     byType[record.type] += 1
+    if (record.type === 'road') roadCells.add(`${record.col},${record.row}`)
   }
 
-  const population = byType.house * RESIDENTS_PER_HOUSE
+  // A house only counts if a road touches it
+  const isRoad = (col: number, row: number) => roadCells.has(`${col},${row}`)
+  let connectedHouses = 0
+  for (const record of records) {
+    if (record.type === 'house' && hasRoadAccess(roadLinks(record.col, record.row, isRoad))) {
+      connectedHouses += 1
+    }
+  }
+
+  const population = connectedHouses * RESIDENTS_PER_HOUSE
   const jobs = byType.shop * JOBS_PER_SHOP
   const employed = Math.min(population, jobs)
 
-  // Share of houses covered by parks. No houses means nobody to be unhappy.
+  // Share of (connected) houses covered by parks. Nobody to be unhappy if none.
   const happiness =
-    byType.house === 0
+    connectedHouses === 0
       ? 100
-      : Math.min(100, Math.round(((byType.park * HOUSES_PER_PARK) / byType.house) * 100))
+      : Math.min(100, Math.round(((byType.park * HOUSES_PER_PARK) / connectedHouses) * 100))
 
   // Unhappy workers pay less: from 50% (happiness 0) to 100% (happiness 100)
   const income = Math.round(employed * TAX_PER_WORKER * (0.5 + (0.5 * happiness) / 100))
@@ -46,6 +59,7 @@ export function computeStats(records: readonly BuildingRecord[]): CityStats {
   return {
     total: records.length,
     byType,
+    disconnectedHouses: byType.house - connectedHouses,
     population,
     jobs,
     employed,

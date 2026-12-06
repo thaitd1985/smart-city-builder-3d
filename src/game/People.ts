@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { GRID_CELLS, GridData, cellToWorld } from './Grid'
-import { nextRoadCell, visitableNeighbour } from './roadNetwork'
-import type { Cell, VisitKind } from './roadNetwork'
+import { blendLane, directionBetween, nextRoadCell, rightOf, visitableNeighbour } from './roadNetwork'
+import type { Cell, Vec2, VisitKind } from './roadNetwork'
 
 export const MAX_PEOPLE = 30 // keeps phones fast
 
@@ -12,7 +12,8 @@ export function targetPeople(population: number): number {
 
 const SPEED = 0.7 // tiles per second
 const RECONCILE_EVERY = 0.5 // seconds between checks that the crowd matches the city
-const GROUND_Y = 0.03 // top of a road tile
+const SIDEWALK_OFFSET = 0.4 // distance from the road's center line to the sidewalk
+const SIDEWALK_Y = 0.05 // top of a sidewalk
 const VISIT_CHANCE = 0.3 // chance to visit a building next to the road tile just reached
 const DOOR_REACH = 0.6 // how far toward a building's center a person goes before entering
 const SHIRT_COLORS = [0xe74c3c, 0x3498db, 0xf1c40f, 0x9b59b6, 0x2ecc71, 0xe67e22]
@@ -33,13 +34,13 @@ interface Walker {
   to: Cell // the road tile it is walking to
   previous: Cell | null // where it came from (so it does not turn back)
   progress: number // 0 to 1 between `from` and `to`
-  offsetX: number // each person walks a little off the center line
-  offsetZ: number
+  side: 1 | -1 // which sidewalk: 1 = right-hand side, -1 = left-hand side
+  lastDir: Vec2 // direction of the last segment (for smooth turns)
   phase: number // for the walking bounce
   visit: Visit | null // set while visiting a building
 }
 
-// Small people who stroll along the roads and pop into buildings.
+// Small people who walk on the sidewalks and pop into buildings.
 export class People {
   private scene: THREE.Scene
   private grid: GridData
@@ -110,6 +111,7 @@ export class People {
   private spawn(roads: Cell[]) {
     const start = roads[Math.floor(Math.random() * roads.length)]
     const to = nextRoadCell(start, null, this.isRoad, Math.random) ?? start
+    const standing = to.col === start.col && to.row === start.row
 
     // a person = a body and a head
     const group = new THREE.Group()
@@ -128,8 +130,8 @@ export class People {
       to,
       previous: null,
       progress: Math.random(),
-      offsetX: (Math.random() - 0.5) * 0.36,
-      offsetZ: (Math.random() - 0.5) * 0.36,
+      side: Math.random() < 0.5 ? 1 : -1,
+      lastDir: standing ? { x: 0, z: 1 } : directionBetween(start, to),
       phase: Math.random() * Math.PI * 2,
       visit: null,
     })
@@ -155,6 +157,7 @@ export class People {
       walker.phase += dt * 10
       while (walker.progress >= 1) {
         walker.progress -= 1
+        walker.lastDir = directionBetween(walker.from, walker.to)
         walker.previous = walker.from
         walker.from = walker.to
 
@@ -170,18 +173,20 @@ export class People {
       }
     }
 
-    // place the person between the two tile centers
+    // place the person on their sidewalk, between the two tile centers
     const a = cellToWorld(walker.from.col, walker.from.row)
     const b = cellToWorld(walker.to.col, walker.to.row)
+    const moving = walker.to.col !== walker.from.col || walker.to.row !== walker.from.row
+    const dir = moving ? directionBetween(walker.from, walker.to) : walker.lastDir
+    const { side, heading } = blendLane(walker.lastDir, dir, moving ? walker.progress : 1)
     const t = walker.progress
+
     walker.group.position.set(
-      a.x + (b.x - a.x) * t + walker.offsetX,
-      GROUND_Y + Math.abs(Math.sin(walker.phase)) * 0.015, // small bounce
-      a.z + (b.z - a.z) * t + walker.offsetZ,
+      a.x + (b.x - a.x) * t + side.x * walker.side * SIDEWALK_OFFSET,
+      SIDEWALK_Y + Math.abs(Math.sin(walker.phase)) * 0.015, // small bounce
+      a.z + (b.z - a.z) * t + side.z * walker.side * SIDEWALK_OFFSET,
     )
-    if (b.x !== a.x || b.z !== a.z) {
-      walker.group.rotation.y = Math.atan2(b.x - a.x, b.z - a.z) // face the way it walks
-    }
+    walker.group.rotation.y = Math.atan2(heading.x, heading.z)
   }
 
   // ---------- visiting a building ----------
@@ -237,13 +242,16 @@ export class People {
 
     if (walking) walker.phase += dt * 10
 
+    // Start on the sidewalk, and leave it behind while heading for the building
     const a = cellToWorld(walker.from.col, walker.from.row)
     const b = cellToWorld(visit.target.col, visit.target.row)
     const t = visit.progress
+    const fade = 1 - Math.min(1, visit.progress / reach)
+    const lane = rightOf(walker.lastDir)
     walker.group.position.set(
-      a.x + (b.x - a.x) * t + walker.offsetX,
-      GROUND_Y + (walking ? Math.abs(Math.sin(walker.phase)) * 0.015 : 0),
-      a.z + (b.z - a.z) * t + walker.offsetZ,
+      a.x + (b.x - a.x) * t + lane.x * walker.side * SIDEWALK_OFFSET * fade,
+      SIDEWALK_Y + (walking ? Math.abs(Math.sin(walker.phase)) * 0.015 : 0),
+      a.z + (b.z - a.z) * t + lane.z * walker.side * SIDEWALK_OFFSET * fade,
     )
     // face the building when going in, and the road when coming out
     const dx = visit.stage === 'returning' ? a.x - b.x : b.x - a.x
