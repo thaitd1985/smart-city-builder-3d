@@ -39,3 +39,50 @@ jobs:
       # Also type-checks the whole project with TypeScript
       - name: Build
         run: npm run build
+
+  # Publish the game to GitHub Pages, but only for pushes to main,
+  # and only after the tests and the build have passed.
+  deploy:
+    needs: test-and-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write # allowed to publish the site
+      id-token: write # lets GitHub verify the deployment
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The site lives at /<repo-name>/, so the build must know that
+      - name: Build for GitHub Pages
+        run: npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload the built game
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5
