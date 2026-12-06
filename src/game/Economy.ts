@@ -1,6 +1,6 @@
 import { loadMoney, saveMoney } from './CityStorage'
 
-export const STARTING_MONEY = 100
+export const STARTING_MONEY = 80
 export const TICK_MS = 2000 // how often the city pays its income
 
 // Holds the player's money. It has no timer of its own: the Engine calls
@@ -29,6 +29,13 @@ export class Economy {
   earn(amount: number): void {
     if (amount <= 0) return
     this.money += amount
+    this.commit()
+  }
+
+  // Pay a running cost (like upkeep). Takes what there is: the balance never goes below 0.
+  charge(amount: number): void {
+    if (amount <= 0) return
+    this.money = Math.max(0, this.money - amount)
     this.commit()
   }
 

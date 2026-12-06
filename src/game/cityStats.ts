@@ -1,12 +1,16 @@
 import type { BuildingRecord } from './CityStorage'
 import type { BuildingTypeId } from './buildingTypes'
 import { hasRoadAccess, roadLinks } from './roadNetwork'
+import type { GoalStatus, RewardEvent } from './goals'
 
 // ---------- Game rules (change these numbers to rebalance the game) ----------
 export const RESIDENTS_PER_HOUSE = 4
 export const JOBS_PER_SHOP = 3
-export const HOUSES_PER_PARK = 4 // how many houses one park keeps happy
+export const HOUSES_PER_PARK = 3 // how many houses one park keeps happy
 export const TAX_PER_WORKER = 2 // coins per employed resident, per tick
+export const UPKEEP_PER_SHOP = 1 // running costs, per tick
+export const UPKEEP_PER_PARK = 2
+export const MIN_TAX_SHARE = 0.3 // unhappy workers still pay this share of the tax
 
 export interface CityStats {
   total: number
@@ -16,12 +20,14 @@ export interface CityStats {
   jobs: number
   employed: number // residents who have a job
   happiness: number // 0 to 100
-  income: number // coins earned per tick
+  income: number // coins earned per tick, after upkeep (negative: losing money)
 }
 
-// What the UI shows: the city stats plus the player's money.
+// What the UI shows: the city stats, the money and the goal.
 export interface CityStatus extends CityStats {
   money: number
+  goal: GoalStatus
+  reward: RewardEvent | null // the most recent reward (null until one is earned)
 }
 
 // Pure function: the same records always give the same stats.
@@ -53,8 +59,10 @@ export function computeStats(records: readonly BuildingRecord[]): CityStats {
       ? 100
       : Math.min(100, Math.round(((byType.park * HOUSES_PER_PARK) / connectedHouses) * 100))
 
-  // Unhappy workers pay less: from 50% (happiness 0) to 100% (happiness 100)
-  const income = Math.round(employed * TAX_PER_WORKER * (0.5 + (0.5 * happiness) / 100))
+  // Unhappy workers pay less: from MIN_TAX_SHARE (happiness 0) to 100% (happiness 100)
+  const tax = Math.round(employed * TAX_PER_WORKER * (MIN_TAX_SHARE + ((1 - MIN_TAX_SHARE) * happiness) / 100))
+  // Shops and parks cost money to run, so a careless city loses money
+  const income = tax - byType.shop * UPKEEP_PER_SHOP - byType.park * UPKEEP_PER_PARK
 
   return {
     total: records.length,

@@ -146,8 +146,8 @@ describe('computeStats: happiness', () => {
     expect(computeStats(city(4, 0, 0)).happiness).toBe(0)
   })
 
-  it('is the share of connected houses covered by parks (1 park covers 4 houses)', () => {
-    expect(computeStats(city(8, 0, 1)).happiness).toBe(50)
+  it('is the share of connected houses covered by parks (1 park covers 3 houses)', () => {
+    expect(computeStats(city(6, 0, 1)).happiness).toBe(50)
   })
 
   it('never goes above 100', () => {
@@ -155,8 +155,8 @@ describe('computeStats: happiness', () => {
   })
 
   it('ignores houses without a road', () => {
-    // 4 connected houses + 1 park = 100%, even with 4 more houses lacking a road
-    const records = [...city(4, 0, 1), ...[0, 1, 2, 3].map((i) => building(i + 10, 5, 'house'))]
+    // 3 connected houses + 1 park = 100%, even with 4 more houses lacking a road
+    const records = [...city(3, 0, 1), ...[0, 1, 2, 3].map((i) => building(i + 10, 5, 'house'))]
     const stats = computeStats(records)
     expect(stats.disconnectedHouses).toBe(4)
     expect(stats.happiness).toBe(100)
@@ -164,21 +164,22 @@ describe('computeStats: happiness', () => {
 })
 
 describe('computeStats: income', () => {
-  it('is 0 when nobody has a job', () => {
-    expect(computeStats(city(4, 0, 1)).income).toBe(0)
+  it('is negative when nobody has a job: the park still costs upkeep', () => {
+    expect(computeStats(city(4, 0, 1)).income).toBe(-2)
   })
 
-  it('pays full tax at 100% happiness', () => {
-    // 4 houses + 1 park -> happiness 100; 1 shop -> 3 jobs; 3 workers x 2 coins
-    expect(computeStats(city(4, 1, 1)).income).toBe(6)
+  it('pays full tax at 100% happiness, minus upkeep', () => {
+    // 3 houses + 1 park -> happiness 100; 1 shop -> 3 jobs; 3 workers x 2 coins = 6
+    // upkeep: shop 1 + park 2
+    expect(computeStats(city(3, 1, 1)).income).toBe(3)
   })
 
-  it('pays half the tax at 0% happiness', () => {
-    // 4 houses, no park -> happiness 0; 3 workers x 2 coins x 0.5
-    expect(computeStats(city(4, 1, 0)).income).toBe(3)
+  it('pays only 30% of the tax at 0% happiness', () => {
+    // 4 houses, no park -> happiness 0; 3 workers x 2 coins x 0.3 = 1.8, rounded to 2; upkeep: shop 1
+    expect(computeStats(city(4, 1, 0)).income).toBe(1)
   })
 
-  it('is 0 when the houses have no road, even with shops', () => {
-    expect(computeStats(city(4, 1, 1, false)).income).toBe(0)
+  it('pays no tax when the houses have no road, but the upkeep still costs', () => {
+    expect(computeStats(city(4, 1, 1, false)).income).toBe(-3)
   })
 })

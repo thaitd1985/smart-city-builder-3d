@@ -20,6 +20,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('Economy.charge', () => {
+  it('takes the running cost out of the balance', () => {
+    const economy = new Economy(() => {})
+    economy.charge(5)
+    expect(economy.balance).toBe(STARTING_MONEY - 5)
+  })
+
+  it('never takes the balance below 0', () => {
+    const economy = new Economy(() => {})
+    economy.charge(STARTING_MONEY + 1000)
+    expect(economy.balance).toBe(0)
+  })
+
+  it('ignores zero and negative amounts', () => {
+    const economy = new Economy(() => {})
+    economy.charge(0)
+    economy.charge(-5)
+    expect(economy.balance).toBe(STARTING_MONEY)
+  })
+})
+
 describe('Economy', () => {
   it('starts with the starting money', () => {
     expect(new Economy(() => {}).balance).toBe(STARTING_MONEY)

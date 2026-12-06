@@ -10,8 +10,10 @@ import { People, targetPeople } from './People'
 import { Animator } from './Animator'
 import { Cars, targetCars } from './Cars'
 import { TrafficLights } from './TrafficLights'
+import { GoalTracker } from './GoalTracker'
 import { computeStats } from './cityStats'
 import type { CityStats, CityStatus } from './cityStats'
+import type { RewardEvent } from './goals'
 import type { ToolId } from './buildingTypes'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
@@ -27,6 +29,8 @@ export class Engine {
   private cellHover: CellHover
   private placer: BuildingPlacer
   private economy: Economy
+  private goals = new GoalTracker()
+  private lastReward: RewardEvent | null = null
   private people: People
   private cars: Cars
   private lights: TrafficLights
@@ -87,6 +91,7 @@ export class Engine {
       this.gridData,
       (stats) => {
         this.lastStats = stats
+        this.collectRewards()
         this.people.setTarget(targetPeople(stats.population))
         this.cars.setTarget(targetCars(stats.population))
         this.emitStatus()
@@ -103,7 +108,20 @@ export class Engine {
 
   // Send the UI the latest city stats together with the money
   private emitStatus() {
-    this.onStatusChange({ ...this.lastStats, money: this.economy.balance })
+    this.onStatusChange({
+      ...this.lastStats,
+      money: this.economy.balance,
+      goal: this.goals.status(this.lastStats),
+      reward: this.lastReward,
+    })
+  }
+
+  // Pay for every goal the city has just reached
+  private collectRewards() {
+    for (const goal of this.goals.check(this.lastStats)) {
+      this.lastReward = { id: (this.lastReward?.id ?? 0) + 1, title: goal.title, reward: goal.reward }
+      this.economy.earn(goal.reward)
+    }
   }
 
   // The public "remote control" the React UI uses to talk to the game
@@ -116,6 +134,9 @@ export class Engine {
   clearCity() {
     this.placer.clear()
     this.economy.reset()
+    this.goals.reset()
+    this.lastReward = null
+    this.emitStatus()
   }
 
   private handleResize() {
@@ -146,7 +167,9 @@ export class Engine {
 
     // Every TICK_MS the city pays its income
     this.tickTimer = window.setInterval(() => {
-      this.economy.earn(this.lastStats.income)
+      const income = this.lastStats.income
+      if (income >= 0) this.economy.earn(income)
+      else this.economy.charge(-income)
     }, TICK_MS)
   }
 

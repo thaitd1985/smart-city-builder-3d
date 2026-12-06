@@ -17,8 +17,30 @@ function Row({ label, value, highlight }: { label: string; value: string; highli
 export default function StatsPanel({ status }: StatsPanelProps) {
   return (
     <div className="stats-panel">
+      <div className="goal">
+        <div className="goal-heading">
+          Goal {status.goal.number}/{status.goal.total}
+        </div>
+        <div className="goal-title">{status.goal.title}</div>
+        {!status.goal.allDone && (
+          <>
+            <div className="goal-bar">
+              <div
+                className="goal-fill"
+                style={{ width: `${(status.goal.progress / status.goal.target) * 100}%` }}
+              />
+            </div>
+            <div className="goal-detail">
+              {status.goal.progress}/{status.goal.target} · reward ${status.goal.reward}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="stats-divider" />
+
       <Row label="Money" value={`$${status.money}`} highlight />
-      <Row label="Income" value={`+${status.income}`} />
+      <Row label="Income" value={status.income >= 0 ? `+${status.income}` : `${status.income}`} />
       <Row label="Residents" value={String(status.population)} />
       <Row label="Jobs" value={`${status.employed}/${status.jobs}`} />
       <Row label="Happiness" value={`${status.happiness}%`} />

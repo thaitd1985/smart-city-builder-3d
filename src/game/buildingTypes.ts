@@ -16,10 +16,10 @@ export interface BuildingType {
 export type ToolId = BuildingTypeId | 'demolish'
 
 export const BUILDING_TYPES: BuildingType[] = [
-  { id: 'house', label: 'House', cost: 10, color: 0xd9d4c7, minHeight: 1, maxHeight: 1.6 },
-  { id: 'shop', label: 'Shop', cost: 20, color: 0x5b8def, minHeight: 1.5, maxHeight: 2.5 },
-  { id: 'park', label: 'Park', cost: 15, color: 0x3fa34d, minHeight: 0.15, maxHeight: 0.15 },
-  { id: 'road', label: 'Road', cost: 5, color: 0x3a3d42, minHeight: 0.03, maxHeight: 0.03 },
+  { id: 'house', label: 'House', cost: 15, color: 0xd9d4c7, minHeight: 1, maxHeight: 1.6 },
+  { id: 'shop', label: 'Shop', cost: 30, color: 0x5b8def, minHeight: 1.5, maxHeight: 2.5 },
+  { id: 'park', label: 'Park', cost: 25, color: 0x3fa34d, minHeight: 0.15, maxHeight: 0.15 },
+  { id: 'road', label: 'Road', cost: 6, color: 0x3a3d42, minHeight: 0.03, maxHeight: 0.03 },
 ]
 
 export const DEFAULT_BUILDING_TYPE: BuildingTypeId = 'house'

@@ -89,3 +89,25 @@ export function loadCity(): BuildingRecord[] {
     return [] // corrupted JSON or storage unavailable: start with an empty city
   }
 }
+
+// How many goals the player has finished.
+export const GOALS_KEY = 'smart-city-builder:goals:v1'
+
+export function saveGoalsCompleted(count: number): void {
+  try {
+    localStorage.setItem(GOALS_KEY, String(count))
+  } catch {
+    // ignore: the game still works without saving
+  }
+}
+
+export function loadGoalsCompleted(fallback: number): number {
+  try {
+    const text = localStorage.getItem(GOALS_KEY)
+    if (text === null || text.trim() === '') return fallback
+    const count = Number(text)
+    return Number.isInteger(count) && count >= 0 ? count : fallback
+  } catch {
+    return fallback
+  }
+}
