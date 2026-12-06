@@ -2,18 +2,23 @@ import * as THREE from 'three'
 import { createGround } from './Ground'
 import { createLights } from './Lights'
 import { createCameraControls } from './CameraControls'
-import { createGridLines, cellToWorld, GridData } from './Grid'
+import { createGridLines, GridData } from './Grid'
+import { CellHover } from './CellHover'
+import { BuildingPlacer } from './BuildingPlacer'
+import type { BuildingTypeId } from './buildingTypes'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 export class Engine {
   private renderer: THREE.WebGLRenderer
   private scene: THREE.Scene
   private camera: THREE.PerspectiveCamera
-  private cube: THREE.Mesh
   private frameId = 0
   private container: HTMLElement
   private resizeObserver: ResizeObserver
   private controls: OrbitControls
+  private gridData = new GridData()
+  private cellHover: CellHover
+  private placer: BuildingPlacer
 
   constructor(container: HTMLElement) {
     this.container = container
@@ -43,26 +48,37 @@ export class Engine {
     this.controls = createCameraControls(this.camera, this.renderer.domElement)
 
     // 4. World contents
-    this.scene.add(createGround())
+    const ground = createGround()
+    this.scene.add(ground)
     this.scene.add(createGridLines())
-    createLights().forEach((light) => this.scene.add(light))
-
-    // A test cube. It uses a "Standard" material so light affects it.
-    this.cube = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0xe0b040 }),
+    this.cellHover = new CellHover(
+      this.scene,
+      this.camera,
+      this.renderer.domElement,
+      ground,
+      this.gridData,
     )
-    // Place the cube in the middle of grid cell (10, 10) and record it
-    const gridData = new GridData()
-    gridData.set(10, 10, 'test-cube')
-    const pos = cellToWorld(10, 10)
-    this.cube.position.set(pos.x, 0.5, pos.z) // y = 0.5: sit on the ground
-    this.cube.castShadow = true
-    this.scene.add(this.cube)
+    this.placer = new BuildingPlacer(
+      this.scene,
+      this.renderer.domElement,
+      this.cellHover,
+      this.gridData,
+    )
+    createLights().forEach((light) => this.scene.add(light))
 
     // 5. Keep the view correct when the container changes size
     this.resizeObserver = new ResizeObserver(() => this.handleResize())
     this.resizeObserver.observe(container)
+  }
+
+  // The public "remote control" the React UI uses to talk to the game
+  setBuildingType(type: BuildingTypeId) {
+    this.placer.setSelectedType(type)
+  }
+
+  // Remove all buildings and the saved city
+  clearCity() {
+    this.placer.clear()
   }
 
   private handleResize() {
@@ -78,7 +94,6 @@ export class Engine {
   start() {
     const loop = () => {
       this.frameId = requestAnimationFrame(loop)
-      this.cube.rotation.y += 0.01
       this.controls.update() // needed for smooth damping
       this.renderer.render(this.scene, this.camera)
     }
@@ -89,6 +104,8 @@ export class Engine {
   dispose() {
     cancelAnimationFrame(this.frameId)
     this.resizeObserver.disconnect()
+    this.placer.dispose()
+    this.cellHover.dispose()
     this.controls.dispose()
     this.renderer.dispose()
     this.container.removeChild(this.renderer.domElement)
