@@ -70,6 +70,48 @@ body {
   background: rgba(255, 255, 102, 0.2);
 }
 
+/* ---------- Stats panel: top-left corner ---------- */
+.stats-panel {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: calc(12px + env(safe-area-inset-left));
+  min-width: 128px;
+  padding: 10px 12px;
+  background: rgba(20, 24, 28, 0.75);
+  border-radius: 12px;
+  color: #fff;
+  font-size: 14px;
+  pointer-events: none; /* taps and drags pass through to the 3D view */
+}
+
+.stats-title {
+  margin-bottom: 6px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.stats-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.stats-label {
+  flex: 1;
+}
+
+.stats-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.stats-total {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+}
+
 .toolbar-button.danger {
   min-width: 64px;
   justify-content: center;

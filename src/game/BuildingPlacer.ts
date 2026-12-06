@@ -9,6 +9,8 @@ import {
 import type { BuildingTypeId, ToolId } from './buildingTypes'
 import { clearSavedCity, loadCity, saveCity } from './CityStorage'
 import type { BuildingRecord } from './CityStorage'
+import { computeStats } from './cityStats'
+import type { CityStats } from './cityStats'
 
 const CLICK_MAX_MOVE = 5 // pixels: more movement than this counts as a drag
 
@@ -25,6 +27,7 @@ export class BuildingPlacer {
   private buildings: THREE.Mesh[] = []
   private materials = new Map<BuildingTypeId, THREE.MeshStandardMaterial>()
   private selectedTool: ToolId = DEFAULT_BUILDING_TYPE
+  private onStatsChange: (stats: CityStats) => void
 
   // Click detection state
   private activePointers = new Set<number>() // fingers / buttons currently down
@@ -37,11 +40,13 @@ export class BuildingPlacer {
     canvas: HTMLElement,
     cellHover: CellHover,
     grid: GridData,
+    onStatsChange: (stats: CityStats) => void,
   ) {
     this.scene = scene
     this.canvas = canvas
     this.cellHover = cellHover
     this.grid = grid
+    this.onStatsChange = onStatsChange
 
     // Let the hover/pick code see our buildings, so a tap on a building
     // resolves to that building's cell
@@ -56,6 +61,7 @@ export class BuildingPlacer {
     for (const record of loadCity()) {
       this.addBuilding(record)
     }
+    this.notifyStats() // tell the UI about the loaded city
 
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointerup', this.onPointerUp)
@@ -81,6 +87,7 @@ export class BuildingPlacer {
     this.records.splice(index, 1)
     this.grid.set(col, row, null)
     saveCity(this.records)
+    this.notifyStats()
   }
 
   // Remove every building and the saved city
@@ -91,6 +98,12 @@ export class BuildingPlacer {
     this.removeMeshes()
     this.records = []
     clearSavedCity()
+    this.notifyStats()
+  }
+
+  // Compute fresh stats from the records and hand them to the UI
+  private notifyStats() {
+    this.onStatsChange(computeStats(this.records))
   }
 
   private onPointerDown = (event: PointerEvent) => {
@@ -135,6 +148,7 @@ export class BuildingPlacer {
 
     this.addBuilding({ col: cell.col, row: cell.row, type: type.id, height })
     saveCity(this.records) // save after every change
+    this.notifyStats()
   }
 
   private onPointerCancel = (event: PointerEvent) => {

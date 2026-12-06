@@ -6,6 +6,7 @@ import { createGridLines, GridData } from './Grid'
 import { CellHover } from './CellHover'
 import { BuildingPlacer } from './BuildingPlacer'
 import type { ToolId } from './buildingTypes'
+import type { CityStats } from './cityStats'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 export class Engine {
@@ -20,7 +21,7 @@ export class Engine {
   private cellHover: CellHover
   private placer: BuildingPlacer
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, onStatsChange: (stats: CityStats) => void) {
     this.container = container
 
     // 1. Scene: the world that holds every object
@@ -63,6 +64,7 @@ export class Engine {
       this.renderer.domElement,
       this.cellHover,
       this.gridData,
+      onStatsChange,
     )
     createLights().forEach((light) => this.scene.add(light))
 
