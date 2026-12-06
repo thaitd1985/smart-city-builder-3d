@@ -5,7 +5,7 @@ import { createCameraControls } from './CameraControls'
 import { createGridLines, GridData } from './Grid'
 import { CellHover } from './CellHover'
 import { BuildingPlacer } from './BuildingPlacer'
-import type { BuildingTypeId } from './buildingTypes'
+import type { ToolId } from './buildingTypes'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 export class Engine {
@@ -72,8 +72,9 @@ export class Engine {
   }
 
   // The public "remote control" the React UI uses to talk to the game
-  setBuildingType(type: BuildingTypeId) {
-    this.placer.setSelectedType(type)
+  setTool(tool: ToolId) {
+    this.placer.setSelectedTool(tool)
+    this.cellHover.setColor(tool === 'demolish' ? 0xff4444 : 0xffff66)
   }
 
   // Remove all buildings and the saved city

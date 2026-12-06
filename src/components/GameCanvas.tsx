@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { Ref } from 'react'
 import { Engine } from '../game/Engine'
-import type { BuildingTypeId } from '../game/buildingTypes'
+import type { ToolId } from '../game/buildingTypes'
 
 // What the parent component is allowed to ask the game to do
 export interface GameCanvasHandle {
@@ -9,11 +9,11 @@ export interface GameCanvasHandle {
 }
 
 interface GameCanvasProps {
-  buildingType: BuildingTypeId
+  tool: ToolId
   ref?: Ref<GameCanvasHandle>
 }
 
-export default function GameCanvas({ buildingType, ref }: GameCanvasProps) {
+export default function GameCanvas({ tool, ref }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<Engine | null>(null)
 
@@ -33,10 +33,10 @@ export default function GameCanvas({ buildingType, ref }: GameCanvasProps) {
     }
   }, [])
 
-  // Tell the engine whenever the selected building type changes
+  // Tell the engine whenever the selected tool changes
   useEffect(() => {
-    engineRef.current?.setBuildingType(buildingType)
-  }, [buildingType])
+    engineRef.current?.setTool(tool)
+  }, [tool])
 
   // Expose a small "remote control" to the parent
   useImperativeHandle(

@@ -1,9 +1,9 @@
 import { BUILDING_TYPES } from '../game/buildingTypes'
-import type { BuildingTypeId } from '../game/buildingTypes'
+import type { ToolId } from '../game/buildingTypes'
 
 interface ToolbarProps {
-  selected: BuildingTypeId
-  onSelect: (type: BuildingTypeId) => void
+  selected: ToolId
+  onSelect: (tool: ToolId) => void
   onClear: () => void
 }
 
@@ -23,6 +23,13 @@ export default function Toolbar({ selected, onSelect, onClear }: ToolbarProps) {
           {type.label}
         </button>
       ))}
+      <button
+        className={selected === 'demolish' ? 'toolbar-button active' : 'toolbar-button'}
+        onClick={() => onSelect('demolish')}
+      >
+        <span className="swatch" style={{ background: '#ff4444' }} />
+        Demolish
+      </button>
       <button className="toolbar-button danger" onClick={onClear}>
         Clear
       </button>

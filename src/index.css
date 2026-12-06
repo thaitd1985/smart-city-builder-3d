@@ -34,10 +34,15 @@ body {
 /* ---------- Toolbar: bottom of the screen, thumb-friendly ---------- */
 .toolbar {
   position: absolute;
-  left: 50%;
+  /* left + right + auto margins center the bar, and let it wrap on narrow phones */
+  left: 8px;
+  right: 8px;
+  margin: 0 auto;
+  width: fit-content;
   bottom: calc(16px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   padding: 8px;
   background: rgba(20, 24, 28, 0.75);
@@ -49,9 +54,9 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 88px;
+  min-width: 72px;
   min-height: 48px; /* comfortable touch target */
-  padding: 0 14px;
+  padding: 0 12px;
   border: 2px solid transparent;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.1);

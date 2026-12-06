@@ -44,6 +44,11 @@ export class CellHover {
     canvas.addEventListener('pointerleave', this.onPointerLeave)
   }
 
+  // Change the highlight color (e.g. red while demolishing)
+  setColor(color: number) {
+    ;(this.highlight.material as THREE.MeshBasicMaterial).color.setHex(color)
+  }
+
   // Objects (buildings) that a ray can hit in front of the ground.
   setObstacleSource(getObstacles: () => THREE.Object3D[]) {
     this.getObstacles = getObstacles

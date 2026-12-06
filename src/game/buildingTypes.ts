@@ -11,6 +11,9 @@ export interface BuildingType {
   maxHeight: number
 }
 
+// What a tap does: place one of the building types, or demolish.
+export type ToolId = BuildingTypeId | 'demolish'
+
 export const BUILDING_TYPES: BuildingType[] = [
   { id: 'house', label: 'House', color: 0xd9d4c7, minHeight: 1, maxHeight: 1.6 },
   { id: 'shop', label: 'Shop', color: 0x5b8def, minHeight: 1.5, maxHeight: 2.5 },

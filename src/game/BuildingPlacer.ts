@@ -6,7 +6,7 @@ import {
   DEFAULT_BUILDING_TYPE,
   getBuildingType,
 } from './buildingTypes'
-import type { BuildingTypeId } from './buildingTypes'
+import type { BuildingTypeId, ToolId } from './buildingTypes'
 import { clearSavedCity, loadCity, saveCity } from './CityStorage'
 import type { BuildingRecord } from './CityStorage'
 
@@ -24,7 +24,7 @@ export class BuildingPlacer {
   private records: BuildingRecord[] = []
   private buildings: THREE.Mesh[] = []
   private materials = new Map<BuildingTypeId, THREE.MeshStandardMaterial>()
-  private selectedType: BuildingTypeId = DEFAULT_BUILDING_TYPE
+  private selectedTool: ToolId = DEFAULT_BUILDING_TYPE
 
   // Click detection state
   private activePointers = new Set<number>() // fingers / buttons currently down
@@ -62,9 +62,25 @@ export class BuildingPlacer {
     canvas.addEventListener('pointercancel', this.onPointerCancel)
   }
 
-  // Called from outside (the React toolbar) to change what gets built
-  setSelectedType(type: BuildingTypeId) {
-    this.selectedType = type
+  // Called from outside (the React toolbar) to change what a tap does
+  setSelectedTool(tool: ToolId) {
+    this.selectedTool = tool
+  }
+
+  // Remove the building in one cell (does nothing if the cell is empty)
+  private demolish(col: number, row: number) {
+    // records[i] and buildings[i] always describe the same building
+    const index = this.records.findIndex((r) => r.col === col && r.row === row)
+    if (index === -1) return
+
+    const mesh = this.buildings[index]
+    mesh.removeFromParent()
+    mesh.geometry.dispose()
+
+    this.buildings.splice(index, 1)
+    this.records.splice(index, 1)
+    this.grid.set(col, row, null)
+    saveCity(this.records)
   }
 
   // Remove every building and the saved city
@@ -105,9 +121,16 @@ export class BuildingPlacer {
 
     const cell = this.cellHover.pickCell(event)
     if (!cell) return
+
+    const tool = this.selectedTool
+    if (tool === 'demolish') {
+      this.demolish(cell.col, cell.row)
+      return
+    }
+
     if (this.grid.get(cell.col, cell.row) !== null) return // cell is taken
 
-    const type = getBuildingType(this.selectedType)
+    const type = getBuildingType(tool)
     const height = type.minHeight + Math.random() * (type.maxHeight - type.minHeight)
 
     this.addBuilding({ col: cell.col, row: cell.row, type: type.id, height })
