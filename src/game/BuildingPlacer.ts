@@ -1,33 +1,33 @@
 import * as THREE from 'three'
-import { cellToWorld, GridData } from './Grid'
+import { GridData } from './Grid'
 import type { CellHover } from './CellHover'
-import {
-  BUILDING_TYPES,
-  DEFAULT_BUILDING_TYPE,
-  getBuildingType,
-} from './buildingTypes'
-import type { BuildingTypeId, ToolId } from './buildingTypes'
+import { DEFAULT_BUILDING_TYPE, getBuildingType } from './buildingTypes'
+import type { ToolId } from './buildingTypes'
 import { clearSavedCity, loadCity, saveCity } from './CityStorage'
 import type { BuildingRecord } from './CityStorage'
 import { computeStats } from './cityStats'
 import type { CityStats } from './cityStats'
+import type { Economy } from './Economy'
+import { BuildingFactory, disposeGroup } from './BuildingFactory'
+import { roadLinks } from './roadNetwork'
 
 const CLICK_MAX_MOVE = 5 // pixels: more movement than this counts as a drag
 
 // Places buildings, and keeps the saved city in sync.
-// Two lists describe the city:
-//   records   = the DATA (what is where)  -> saved to LocalStorage
-//   buildings = the 3D MESHES (what we see) -> rebuilt from records on load
+// Two lists describe the city (records[i] and buildings[i] are the same building):
+//   records   = the DATA (what is where)    -> saved to LocalStorage
+//   buildings = the 3D MODELS (what we see) -> rebuilt from records on load
 export class BuildingPlacer {
   private scene: THREE.Scene
   private canvas: HTMLElement
   private cellHover: CellHover
   private grid: GridData
   private records: BuildingRecord[] = []
-  private buildings: THREE.Mesh[] = []
-  private materials = new Map<BuildingTypeId, THREE.MeshStandardMaterial>()
+  private buildings: THREE.Group[] = []
+  private factory = new BuildingFactory()
   private selectedTool: ToolId = DEFAULT_BUILDING_TYPE
   private onStatsChange: (stats: CityStats) => void
+  private economy: Economy
 
   // Click detection state
   private activePointers = new Set<number>() // fingers / buttons currently down
@@ -41,26 +41,24 @@ export class BuildingPlacer {
     cellHover: CellHover,
     grid: GridData,
     onStatsChange: (stats: CityStats) => void,
+    economy: Economy,
   ) {
     this.scene = scene
     this.canvas = canvas
     this.cellHover = cellHover
     this.grid = grid
     this.onStatsChange = onStatsChange
+    this.economy = economy
 
     // Let the hover/pick code see our buildings, so a tap on a building
     // resolves to that building's cell
     cellHover.setObstacleSource(() => this.buildings)
 
-    // One shared material per building type
-    for (const type of BUILDING_TYPES) {
-      this.materials.set(type.id, new THREE.MeshStandardMaterial({ color: type.color }))
-    }
-
-    // Rebuild the saved city (if any)
-    for (const record of loadCity()) {
-      this.addBuilding(record)
-    }
+    // Rebuild the saved city. Fill the grid first, so every road can see
+    // its neighbours when its model is built.
+    const saved = loadCity()
+    for (const record of saved) this.grid.set(record.col, record.row, record.type)
+    for (const record of saved) this.addBuilding(record)
     this.notifyStats() // tell the UI about the loaded city
 
     canvas.addEventListener('pointerdown', this.onPointerDown)
@@ -75,17 +73,17 @@ export class BuildingPlacer {
 
   // Remove the building in one cell (does nothing if the cell is empty)
   private demolish(col: number, row: number) {
-    // records[i] and buildings[i] always describe the same building
     const index = this.records.findIndex((r) => r.col === col && r.row === row)
     if (index === -1) return
 
-    const mesh = this.buildings[index]
-    mesh.removeFromParent()
-    mesh.geometry.dispose()
+    const group = this.buildings[index]
+    group.removeFromParent()
+    disposeGroup(group)
 
     this.buildings.splice(index, 1)
     this.records.splice(index, 1)
     this.grid.set(col, row, null)
+    this.refreshRoadNeighbours(col, row) // neighbouring roads lose a link
     saveCity(this.records)
     this.notifyStats()
   }
@@ -95,7 +93,7 @@ export class BuildingPlacer {
     for (const record of this.records) {
       this.grid.set(record.col, record.row, null)
     }
-    this.removeMeshes()
+    this.removeModels()
     this.records = []
     clearSavedCity()
     this.notifyStats()
@@ -144,9 +142,11 @@ export class BuildingPlacer {
     if (this.grid.get(cell.col, cell.row) !== null) return // cell is taken
 
     const type = getBuildingType(tool)
-    const height = type.minHeight + Math.random() * (type.maxHeight - type.minHeight)
+    if (!this.economy.spend(type.cost)) return // not enough money
 
+    const height = type.minHeight + Math.random() * (type.maxHeight - type.minHeight)
     this.addBuilding({ col: cell.col, row: cell.row, type: type.id, height })
+    this.refreshRoadNeighbours(cell.col, cell.row) // neighbouring roads gain a link
     saveCity(this.records) // save after every change
     this.notifyStats()
   }
@@ -156,27 +156,51 @@ export class BuildingPlacer {
     this.clickValid = false
   }
 
-  // Turn one record into a 3D building (used for new AND loaded buildings)
-  private addBuilding(record: BuildingRecord) {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, record.height, 0.8),
-      this.materials.get(record.type),
-    )
-    const { x, z } = cellToWorld(record.col, record.row)
-    mesh.position.set(x, record.height / 2, z) // y = half its height: sits on ground
-    mesh.castShadow = true
-    mesh.receiveShadow = true
-
-    this.scene.add(mesh)
-    this.buildings.push(mesh)
-    this.records.push(record)
-    this.grid.set(record.col, record.row, record.type)
+  // Which sides of a cell continue into another road?
+  private linksAt(col: number, row: number) {
+    return roadLinks(col, row, (c, r) => this.grid.get(c, r) === 'road')
   }
 
-  private removeMeshes() {
-    for (const building of this.buildings) {
-      building.removeFromParent()
-      building.geometry.dispose()
+  // Turn one record into a 3D model (used for new AND loaded buildings)
+  private addBuilding(record: BuildingRecord) {
+    this.grid.set(record.col, record.row, record.type)
+    const group = this.factory.create(record, this.linksAt(record.col, record.row))
+    this.scene.add(group)
+    this.buildings.push(group)
+    this.records.push(record)
+  }
+
+  // When a road appears or disappears, the four roads around it must be
+  // redrawn, because their center lines connect to it.
+  private refreshRoadNeighbours(col: number, row: number) {
+    const sides = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ]
+    for (const [dc, dr] of sides) {
+      if (this.grid.get(col + dc, row + dr) === 'road') this.rebuildRoad(col + dc, row + dr)
+    }
+  }
+
+  private rebuildRoad(col: number, row: number) {
+    const index = this.records.findIndex((r) => r.col === col && r.row === row)
+    if (index === -1) return
+
+    const old = this.buildings[index]
+    old.removeFromParent()
+    disposeGroup(old)
+
+    const group = this.factory.create(this.records[index], this.linksAt(col, row))
+    this.scene.add(group)
+    this.buildings[index] = group
+  }
+
+  private removeModels() {
+    for (const group of this.buildings) {
+      group.removeFromParent()
+      disposeGroup(group)
     }
     this.buildings = []
   }
@@ -185,7 +209,7 @@ export class BuildingPlacer {
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     this.canvas.removeEventListener('pointerup', this.onPointerUp)
     this.canvas.removeEventListener('pointercancel', this.onPointerCancel)
-    this.removeMeshes()
-    this.materials.forEach((material) => material.dispose())
+    this.removeModels()
+    this.factory.dispose()
   }
 }

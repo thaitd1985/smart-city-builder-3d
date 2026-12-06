@@ -5,8 +5,11 @@ import { createCameraControls } from './CameraControls'
 import { createGridLines, GridData } from './Grid'
 import { CellHover } from './CellHover'
 import { BuildingPlacer } from './BuildingPlacer'
+import { Economy, TICK_MS } from './Economy'
+import { People, targetPeople } from './People'
+import { computeStats } from './cityStats'
+import type { CityStats, CityStatus } from './cityStats'
 import type { ToolId } from './buildingTypes'
-import type { CityStats } from './cityStats'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 export class Engine {
@@ -20,9 +23,15 @@ export class Engine {
   private gridData = new GridData()
   private cellHover: CellHover
   private placer: BuildingPlacer
+  private economy: Economy
+  private people: People
+  private lastStats: CityStats = computeStats([])
+  private onStatusChange: (status: CityStatus) => void
+  private tickTimer = 0
 
-  constructor(container: HTMLElement, onStatsChange: (stats: CityStats) => void) {
+  constructor(container: HTMLElement, onStatusChange: (status: CityStatus) => void) {
     this.container = container
+    this.onStatusChange = onStatusChange
 
     // 1. Scene: the world that holds every object
     this.scene = new THREE.Scene()
@@ -59,12 +68,21 @@ export class Engine {
       ground,
       this.gridData,
     )
+
+    // The economy must exist before the placer, which spends its money
+    this.economy = new Economy(() => this.emitStatus())
+    this.people = new People(this.scene, this.gridData)
     this.placer = new BuildingPlacer(
       this.scene,
       this.renderer.domElement,
       this.cellHover,
       this.gridData,
-      onStatsChange,
+      (stats) => {
+        this.lastStats = stats
+        this.people.setTarget(targetPeople(stats.population))
+        this.emitStatus()
+      },
+      this.economy,
     )
     createLights().forEach((light) => this.scene.add(light))
 
@@ -73,15 +91,21 @@ export class Engine {
     this.resizeObserver.observe(container)
   }
 
+  // Send the UI the latest city stats together with the money
+  private emitStatus() {
+    this.onStatusChange({ ...this.lastStats, money: this.economy.balance })
+  }
+
   // The public "remote control" the React UI uses to talk to the game
   setTool(tool: ToolId) {
     this.placer.setSelectedTool(tool)
     this.cellHover.setColor(tool === 'demolish' ? 0xff4444 : 0xffff66)
   }
 
-  // Remove all buildings and the saved city
+  // Remove all buildings and the saved city, and start the money over
   clearCity() {
     this.placer.clear()
+    this.economy.reset()
   }
 
   private handleResize() {
@@ -93,20 +117,32 @@ export class Engine {
     this.renderer.setSize(width, height)
   }
 
-  // Start the render loop: runs about 60 times per second
+  // Start the render loop (about 60 times per second) and the income timer
   start() {
+    let last = performance.now()
     const loop = () => {
       this.frameId = requestAnimationFrame(loop)
+      const now = performance.now()
+      const dt = Math.min((now - last) / 1000, 0.1) // seconds since last frame
+      last = now
+      this.people.update(dt)
       this.controls.update() // needed for smooth damping
       this.renderer.render(this.scene, this.camera)
     }
     loop()
+
+    // Every TICK_MS the city pays its income
+    this.tickTimer = window.setInterval(() => {
+      this.economy.earn(this.lastStats.income)
+    }, TICK_MS)
   }
 
   // Stop the loop and remove the canvas (cleanup)
   dispose() {
     cancelAnimationFrame(this.frameId)
+    window.clearInterval(this.tickTimer)
     this.resizeObserver.disconnect()
+    this.people.dispose()
     this.placer.dispose()
     this.cellHover.dispose()
     this.controls.dispose()

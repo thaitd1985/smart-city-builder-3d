@@ -1,14 +1,30 @@
 import { BUILDING_TYPES } from '../game/buildingTypes'
-import type { CityStats } from '../game/cityStats'
+import type { CityStatus } from '../game/cityStats'
 
 interface StatsPanelProps {
-  stats: CityStats
+  status: CityStatus
 }
 
-export default function StatsPanel({ stats }: StatsPanelProps) {
+function Row({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
+  return (
+    <div className={highlight ? 'stats-row stats-money' : 'stats-row'}>
+      <span className="stats-label">{label}</span>
+      <span className="stats-count">{value}</span>
+    </div>
+  )
+}
+
+export default function StatsPanel({ status }: StatsPanelProps) {
   return (
     <div className="stats-panel">
-      <div className="stats-title">City</div>
+      <Row label="Money" value={`$${status.money}`} highlight />
+      <Row label="Income" value={`+${status.income}`} />
+      <Row label="Residents" value={String(status.population)} />
+      <Row label="Jobs" value={`${status.employed}/${status.jobs}`} />
+      <Row label="Happiness" value={`${status.happiness}%`} />
+
+      <div className="stats-divider" />
+
       {BUILDING_TYPES.map((type) => (
         <div key={type.id} className="stats-row">
           <span
@@ -16,13 +32,9 @@ export default function StatsPanel({ stats }: StatsPanelProps) {
             style={{ background: `#${type.color.toString(16).padStart(6, '0')}` }}
           />
           <span className="stats-label">{type.label}s</span>
-          <span className="stats-count">{stats.byType[type.id]}</span>
+          <span className="stats-count">{status.byType[type.id]}</span>
         </div>
       ))}
-      <div className="stats-row stats-total">
-        <span className="stats-label">Total</span>
-        <span className="stats-count">{stats.total}</span>
-      </div>
     </div>
   )
 }

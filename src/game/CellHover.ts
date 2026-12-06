@@ -35,7 +35,7 @@ export class CellHover {
       }),
     )
     this.highlight.rotation.x = -Math.PI / 2 // lie flat
-    this.highlight.position.y = 0.02 // above the ground and the grid lines
+    this.highlight.position.y = 0.12 // above ground, grid lines, roads and lawns
     this.highlight.visible = false
     scene.add(this.highlight)
 
@@ -66,14 +66,21 @@ export class CellHover {
     //    Buildings are tested too, so pointing at a building's side picks the
     //    building's own cell, not the ground cell behind it.
     this.raycaster.setFromCamera(this.pointer, this.camera)
-    const hits = this.raycaster.intersectObjects([this.ground, ...this.getObstacles()])
+    //    `true` makes it look inside groups too (a building is many shapes).
+    const hits = this.raycaster.intersectObjects([this.ground, ...this.getObstacles()], true)
     if (hits.length === 0) return null
 
     // 3. The first thing hit decides the cell
     const first = hits[0]
-    const { x, z } = first.object === this.ground ? first.point : first.object.position
-    const { col, row } = worldToCell(x, z)
-    return this.grid.isInside(col, row) ? { col, row } : null
+    if (first.object === this.ground) {
+      const { col, row } = worldToCell(first.point.x, first.point.z)
+      return this.grid.isInside(col, row) ? { col, row } : null
+    }
+
+    // A piece of a building: walk up to the group that knows its cell
+    let node: THREE.Object3D | null = first.object
+    while (node && !node.userData.cell) node = node.parent
+    return node ? (node.userData.cell as { col: number; row: number }) : null
   }
 
   private onPointerEvent = (event: PointerEvent) => {

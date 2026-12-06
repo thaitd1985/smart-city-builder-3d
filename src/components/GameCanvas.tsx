@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { Ref } from 'react'
 import { Engine } from '../game/Engine'
 import type { ToolId } from '../game/buildingTypes'
-import type { CityStats } from '../game/cityStats'
+import type { CityStatus } from '../game/cityStats'
 
 // What the parent component is allowed to ask the game to do
 export interface GameCanvasHandle {
@@ -11,27 +11,27 @@ export interface GameCanvasHandle {
 
 interface GameCanvasProps {
   tool: ToolId
-  onStatsChange: (stats: CityStats) => void
+  onStatusChange: (status: CityStatus) => void
   ref?: Ref<GameCanvasHandle>
 }
 
-export default function GameCanvas({ tool, onStatsChange, ref }: GameCanvasProps) {
+export default function GameCanvas({ tool, onStatusChange, ref }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef<Engine | null>(null)
 
   // Keep the newest callback in a ref. The engine is created only once, so it
   // must not hold on to an old copy of the function.
-  const onStatsChangeRef = useRef(onStatsChange)
+  const onStatusChangeRef = useRef(onStatusChange)
   useEffect(() => {
-    onStatsChangeRef.current = onStatsChange
-  }, [onStatsChange])
+    onStatusChangeRef.current = onStatusChange
+  }, [onStatusChange])
 
   // Create the engine once, when the component appears
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
 
-    const engine = new Engine(container, (stats) => onStatsChangeRef.current(stats))
+    const engine = new Engine(container, (status) => onStatusChangeRef.current(status))
     engine.start()
     engineRef.current = engine
 

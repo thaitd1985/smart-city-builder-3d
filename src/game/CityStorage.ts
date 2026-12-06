@@ -29,6 +29,28 @@ export function clearSavedCity(): void {
   }
 }
 
+// The player's money is stored separately from the buildings.
+export const MONEY_KEY = 'smart-city-builder:money:v1'
+
+export function saveMoney(money: number): void {
+  try {
+    localStorage.setItem(MONEY_KEY, String(money))
+  } catch {
+    // ignore: the game still works without saving
+  }
+}
+
+export function loadMoney(fallback: number): number {
+  try {
+    const text = localStorage.getItem(MONEY_KEY)
+    if (text === null || text.trim() === '') return fallback
+    const money = Number(text)
+    return Number.isFinite(money) && money >= 0 ? money : fallback
+  } catch {
+    return fallback
+  }
+}
+
 // Read the saved city. Saved data comes from outside our code,
 // so we never trust it: every record is checked before use.
 export function loadCity(): BuildingRecord[] {
