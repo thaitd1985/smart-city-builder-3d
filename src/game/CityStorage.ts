@@ -11,7 +11,7 @@ export interface BuildingRecord {
 }
 
 // "v1" lets us change the format later without breaking old saves.
-const STORAGE_KEY = 'smart-city-builder:v1'
+export const STORAGE_KEY ='smart-city-builder:v1'
 
 export function saveCity(buildings: BuildingRecord[]): void {
   try {
